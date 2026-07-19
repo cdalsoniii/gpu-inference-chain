@@ -1,0 +1,66 @@
+apiVersion: project.baseten.co/v1alpha1
+kind: Chainlet
+metadata:
+  name: text-processing-worker
+  labels:
+    app: text-processing
+    component: worker
+spec:
+  # Container configuration
+  container:
+    image: python:3.11-slim
+    command: ["python", "-m", "worker_service"]
+    ports:
+      - containerPort: 8000
+    env:
+      - name: BASETEN_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: baseten-secrets
+            key: api-key
+      - name: MAX_BATCH_SIZE
+        value: "4"
+      - name: MAX_WAIT_TIME
+        value: "0.1"
+    resources:
+      limits:
+        nvidia.com/gpu: 1  # Request 1 GPU
+        memory: 8Gi
+        cpu: "4"
+      requests:
+        nvidia.com/gpu: 1
+        memory: 4Gi
+        cpu: "2"
+  
+  # Autoscaling configuration
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 10
+    targetUtilization: 0.7  # Scale when GPU utilization reaches 70%
+    scaleUpRate: 4
+    scaleDownRate: 2
+    scaleUpDelay: 30  # seconds
+    scaleDownDelay: 300  # seconds
+  
+  # Health checks
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: 8000
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  
+  # Service configuration
+  service:
+    ports:
+      - port: 8000
+        targetPort: 8000
+        name: http
+    type: ClusterIP

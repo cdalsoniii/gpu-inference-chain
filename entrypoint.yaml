@@ -1,0 +1,67 @@
+apiVersion: project.baseten.co/v1alpha1
+kind: Chainlet
+metadata:
+  name: text-processing-entrypoint
+  labels:
+    app: text-processing
+    component: entrypoint
+spec:
+  # Container configuration
+  container:
+    image: python:3.11-slim
+    command: ["python", "-m", "entrypoint_service"]
+    ports:
+      - containerPort: 8000
+    env:
+      - name: BASETEN_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: baseten-secrets
+            key: api-key
+      - name: WORKER_SERVICE_NAME
+        value: text-processing-worker
+    resources:
+      limits:
+        memory: 2Gi
+        cpu: "2"
+      requests:
+        memory: 1Gi
+        cpu: "1"
+  
+  # Autoscaling configuration
+  autoscaling:
+    minReplicas: 1
+    maxReplicas: 5
+    targetUtilization: 0.8  # Scale when CPU utilization reaches 80%
+    scaleUpRate: 2
+    scaleDownRate: 1
+    scaleUpDelay: 10  # seconds
+    scaleDownDelay: 60  # seconds
+  
+  # Health checks
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: 8000
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  
+  # Service configuration
+  service:
+    ports:
+      - port: 8000
+        targetPort: 8000
+        name: http
+    type: LoadBalancer  # Expose externally for API access
+  
+  # Dependencies on other chainlets
+  dependencies:
+    - name: text-processing-worker
+      # This creates a service mesh connection so the entrypoint can call the worker
